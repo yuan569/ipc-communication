@@ -1,3 +1,7 @@
+/**
+ * 请求-响应追踪器（纯逻辑，不依赖 Electron，便于独立单测）
+ * 职责：管理 pending 请求、超时销毁、容量上限及回包身份防劫持校验
+ */
 import type { BusErrorCode, BusResponse } from '../shared/protocol';
 import { BusError } from './policy';
 
@@ -35,6 +39,7 @@ export function createRequestTracker(options: { capacity: number }) {
     return pending.size;
   }
 
+  /** 统一结束 pending：清定时器 → 移出队列 → 通知调用方（防止超时与回包竞态双重回调） */
   function disposePending(id: string, response: BusResponse<unknown>): boolean {
     const entry = pending.get(id);
     if (!entry) return false;
@@ -44,6 +49,7 @@ export function createRequestTracker(options: { capacity: number }) {
     return true;
   }
 
+  /** 注册一条待回包请求；超过容量、id 重复或目标为广播 '*' 时立即拒绝 */
   function register<T = unknown>(
     id: string,
     timeout: number,
@@ -77,6 +83,11 @@ export function createRequestTracker(options: { capacity: number }) {
     return { ok: true };
   }
 
+  /**
+   * 尝试用回包完成对应的 pending 请求
+   * - 返回 false：无此 pending（由上层判定为 orphan_reply）
+   * - 返回 true：校验通过并完成 resolve
+   */
   function resolveReply(input: ResolveReplyInput): boolean {
     const { replyTo, type, source, payload } = input;
     if (!replyTo || !pending.has(replyTo)) return false;
@@ -94,6 +105,7 @@ export function createRequestTracker(options: { capacity: number }) {
     return true;
   }
 
+  /** 在派发阶段同步失败时立即结束 pending，避免调用方干等超时 */
   function failPending(id: string, error: BusErrorCode): boolean {
     return disposePending(id, { ok: false, error });
   }

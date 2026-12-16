@@ -9,6 +9,7 @@ import {
   type WindowIdentity,
 } from '../shared/protocol';
 
+/** 携带稳定 BusErrorCode 的业务异常，避免上层通过文本匹配猜测错误原因 */
 export class BusError extends Error {
   constructor(
     public readonly code: BusErrorCode,
@@ -19,10 +20,15 @@ export class BusError extends Error {
   }
 }
 
+/** 将未知异常归一化为稳定错误码，未识别异常统一收敛为 internal_error */
 export function toBusErrorCode(err: unknown): BusErrorCode {
   return err instanceof BusError ? err.code : 'internal_error';
 }
 
+/**
+ * 校验 IPC 发送方身份：由主进程根据 webContents.id 映射真实 identity
+ * 必须在业务路由之前执行，防止渲染端伪造 event.source 冒充其他窗口
+ */
 export function assertSenderIdentity(
   senderIdentityByWebContentsId: Map<number, WindowIdentity>,
   senderId: number,
@@ -37,6 +43,10 @@ export function assertSenderIdentity(
   }
 }
 
+/**
+ * 校验普通事件（非 replyTo 回包）的协议字段与 EVENT_POLICY 白名单
+ * 注：合法回包走 requestTracker 的 expectedResponder 校验，不走本函数
+ */
 export function validateEvent(event: BusEvent) {
   if (!event || !event.id || !event.type || !event.domain || !event.source || !event.ts) {
     throw new BusError('invalid_event', 'invalid event shape');

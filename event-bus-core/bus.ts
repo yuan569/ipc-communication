@@ -15,6 +15,7 @@ export function createEventBus<EM extends Record<string, any> = Record<string, a
   const handlers = new Map<string, Set<(event: BusEvent<any>) => void>>();
   const requestTracker = createRequestTracker({ capacity: 1000 });
 
+  /** 注册业务窗体并绑定 webContents.id → identity，窗体关闭时清理映射防止残留 */
   function registerWindow(name: string, win: BrowserWindow) {
     windows.set(name, win);
     senderIdentityByWebContentsId.set(win.webContents.id, name as WindowIdentity);
@@ -24,6 +25,7 @@ export function createEventBus<EM extends Record<string, any> = Record<string, a
     });
   }
 
+  /** 订阅主进程侧事件（如 target 为 'main' 的请求），返回取消订阅函数 */
   function on<K extends keyof EM & string>(type: K, handler: (event: BusEvent<EM[K]>) => void) {
     const set = handlers.get(type) ?? new Set();
     set.add(handler as (event: BusEvent<any>) => void);
@@ -48,6 +50,7 @@ export function createEventBus<EM extends Record<string, any> = Record<string, a
   function emit<K extends keyof EM & string>(event: BusEvent<EM[K]>) {
     if (!event.id) event.id = randomUUID();
 
+    // 阶段 1：带 replyTo 的消息视为回包，校验通过并审计后直接结束，避免被当作新事件二次广播
     if (event.replyTo) {
       const resolved = requestTracker.resolveReply({
         replyTo: event.replyTo,
@@ -56,15 +59,18 @@ export function createEventBus<EM extends Record<string, any> = Record<string, a
         payload: event.payload,
       });
       if (!resolved) {
+        // 无对应 pending 的回包（如已超时或伪造 replyTo）直接拒收，防止退化为普通投递
         throw new BusError('orphan_reply');
       }
       auditLog(event);
       return;
     }
 
+    // 阶段 2：普通事件投递（策略校验 → 审计 → 主进程 handler → 转发目标 Renderer）
     validateEvent(event);
     auditLog(event);
 
+    // 仅当目标指向主进程、广播或未指定时，触发主进程本地监听
     if (!event.target || event.target === 'main' || event.target === '*') {
       handlers.get(event.type)?.forEach((fn) => {
         try {
@@ -78,6 +84,7 @@ export function createEventBus<EM extends Record<string, any> = Record<string, a
     dispatch(event);
   }
 
+  /** 发起请求并等待目标窗体（或 'main'）通过 replyTo 回包 */
   function request<T = any>(event: BusEvent<any>, options?: RequestOptions): Promise<BusResponse<T>> {
     const timeout = options?.timeout ?? 10000;
     if (!event.id) event.id = randomUUID();
@@ -89,6 +96,7 @@ export function createEventBus<EM extends Record<string, any> = Record<string, a
         return;
       }
 
+      // 必须在 emit 之前注册 pending，防止主进程 handler 同步回包时找不到等待记录
       const registration = requestTracker.register(
         event.id,
         timeout,
@@ -108,10 +116,12 @@ export function createEventBus<EM extends Record<string, any> = Record<string, a
     });
   }
 
+  // 先清理旧监听，保证重复初始化总线时不会叠加 IPC handler
   ipcMain.removeAllListeners('bus:emit');
   try { ipcMain.removeHandler('bus:ack'); } catch {}
   try { ipcMain.removeHandler('bus:request'); } catch {}
 
+  // IPC 入口统一先校验 sender 身份，再进入业务管线
   ipcMain.on('bus:emit', (ipcEvent, event: BusEvent<any>) => {
     try {
       assertSenderIdentity(senderIdentityByWebContentsId, ipcEvent.sender.id, event);
@@ -121,6 +131,7 @@ export function createEventBus<EM extends Record<string, any> = Record<string, a
     }
   });
 
+  // 专供 client.respond() 使用：走 invoke 以便把校验/授权失败错误码回传给回包方
   ipcMain.handle('bus:ack', async (ipcEvent, event: BusEvent<any>) => {
     try {
       assertSenderIdentity(senderIdentityByWebContentsId, ipcEvent.sender.id, event);

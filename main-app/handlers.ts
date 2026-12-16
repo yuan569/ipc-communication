@@ -6,6 +6,10 @@ type MainBus = {
   emit: (event: BusEvent<any>) => void;
 };
 
+/**
+ * 注册主进程侧业务处理器（target 为 'main' 的事件）
+ * 约定：通过 bus.emit 发送 source='main' 且 replyTo=event.id 的事件完成请求回包
+ */
 export function registerMainHandlers(bus: MainBus) {
   const lockedCustomers = new Map<string, string>();
   const riskCache = new Map<string, { passed: boolean; score: number; amount: number; ts: number }>();

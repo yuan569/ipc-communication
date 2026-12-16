@@ -24,6 +24,9 @@ declare global {
 
 type ClientInput<T> = Omit<BusEvent<T>, 'id' | 'source' | 'ts'> & { id?: string };
 
+/**
+ * 生成事件唯一 id：优先使用原生 randomUUID，非安全上下文下回退至 getRandomValues 构造 UUIDv4
+ */
 function nextId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
@@ -45,6 +48,7 @@ export function createBusClient<
 
   let unsubscribeBridge: (() => void) | null = null;
 
+  /** 自动补全缺省 id、当前窗口 identity 与发送时间戳 */
   function enrich<T>(event: ClientInput<T>): BusEvent<T> {
     return {
       ...(event as any),
@@ -54,6 +58,7 @@ export function createBusClient<
     };
   }
 
+  /** 懒注册：仅挂载一次底层 __bus.on 监听器，在客户端内按 event.type 二次分发 */
   function ensureSubscribed() {
     if (unsubscribeBridge) return;
     const maybeOff = window.__bus.on((event: BusEvent<any>) => {
@@ -64,10 +69,12 @@ export function createBusClient<
     }
   }
 
+  /** 单向发送事件（fire-and-forget） */
   function emit<K extends keyof EM & string>(event: ClientInput<EM[K]>) {
     window.__bus.emit(enrich(event));
   }
 
+  /** 发起请求并等待目标端同 type + replyTo 回包 */
   function request<K extends keyof Req & string>(
     event: ClientInput<Req[K]>,
     options?: RequestOptions
@@ -75,6 +82,7 @@ export function createBusClient<
     return window.__bus.request(enrich(event), options) as Promise<BusResponse<Res[K]>>;
   }
 
+  /** 对收到的请求回包：经内部 __bus.ack（invoke）发送，以便感知 orphan/越权等错误码 */
   function respond<K extends keyof EM & string, R = any>(to: BusEvent<EM[K]>, payload: R) {
     return window.__bus.ack(
       enrich({
@@ -86,6 +94,7 @@ export function createBusClient<
     ) as Promise<BusAck>;
   }
 
+  /** 按事件类型订阅主进程推送的消息，返回取消订阅函数（全部取消后自动解绑底层监听） */
   function on<K extends keyof EM & string>(type: K, handler: Handler<K>) {
     ensureSubscribed();
     const set = registry.get(type) ?? new Set();

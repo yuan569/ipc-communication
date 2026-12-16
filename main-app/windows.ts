@@ -9,6 +9,7 @@ type WindowSpec = {
   html: string;
 };
 
+/** 业务窗体清单：新增窗体时需同步在 shared/protocol.ts 的 WINDOW_IDENTITIES 中登记 */
 const WINDOW_SPECS: readonly WindowSpec[] = [
   {
     id: 'workbench',
@@ -47,6 +48,7 @@ function bindDevtoolsShortcut(win: BrowserWindow) {
   });
 }
 
+/** 按配置创建全部业务窗体，开启上下文隔离并在加载页面前完成总线身份注册 */
 export async function createMainWindows(bus: WindowBus) {
   const root = app.getAppPath();
   const webPreferences = {
@@ -64,6 +66,7 @@ export async function createMainWindows(bus: WindowBus) {
       webPreferences,
     });
     bindDevtoolsShortcut(win);
+    // 先注册身份再加载页面，确保页面初始化阶段发出的首批 IPC 能通过 sender 校验
     bus.registerWindow(spec.id, win);
     await win.loadFile(path.join(root, spec.html));
     windows.push(win);

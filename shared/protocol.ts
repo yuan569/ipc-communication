@@ -11,6 +11,7 @@ export const WINDOW_IDENTITIES = [
 
 export type WindowIdentity = (typeof WINDOW_IDENTITIES)[number];
 
+/** 业务域划分：用于路由归属校验与审计日志过滤 */
 export const DOMAINS = ['cti', 'crm', 'ticket', 'risk'] as const;
 
 export type Domain = (typeof DOMAINS)[number];
@@ -21,6 +22,11 @@ export type Target = (typeof TARGETS)[number];
 
 type SourceIdentity = WindowIdentity | 'main';
 
+/**
+ * 事件级白名单：type → 所属 domain / 允许的发送方 / 允许的接收方
+ * - 省略 sources 或 targets 表示不限制对应方向
+ * - 请求/响应复用同一 type + replyTo，不单独定义 *_RESULT 事件
+ */
 export const EVENT_POLICY = {
   OUTBOUND_DISPATCH: {
     domain: 'cti',
@@ -58,6 +64,7 @@ export const EVENT_POLICY = {
 
 export type EventType = keyof typeof EVENT_POLICY;
 
+/** 所有事件载荷契约；若事件属于请求/响应模式，此处定义请求体 */
 export type EventMap = {
   OUTBOUND_DISPATCH: { tel: string };
   LOCK_CUSTOMER: { customerId: string };
@@ -66,11 +73,13 @@ export type EventMap = {
   RISK_CHECK: { customerId: string; amount: number };
 };
 
+/** 需要等待回包的请求事件子集（用于约束 client.request 的入参类型） */
 export type RequestMap = Pick<
   EventMap,
   'OUTBOUND_DISPATCH' | 'LOCK_CUSTOMER' | 'TICKET_ACCEPT' | 'RISK_CHECK'
 >;
 
+/** 与 RequestMap 一一对应的响应载荷契约 */
 export type ResponseMap = {
   OUTBOUND_DISPATCH: { accepted: boolean; tel: string; at?: number };
   LOCK_CUSTOMER: { locked: boolean; customerId: string; ts?: number };
@@ -83,6 +92,7 @@ export interface BusEvent<T = any> {
   type: string;
   domain: Domain;
   source: string;
+  /** 目标窗体 / 'main' / '*'（广播）；缺省时仅由主进程 handler 处理 */
   target?: Target;
   payload: T;
   ts: number;
@@ -90,6 +100,7 @@ export interface BusEvent<T = any> {
   replyTo?: string;
 }
 
+/** 总线统一错误码：涵盖传输容量/超时与安全策略/路由校验两类失败 */
 export type BusErrorCode =
   | 'timeout'
   | 'over_capacity'
