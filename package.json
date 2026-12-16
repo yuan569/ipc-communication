@@ -7,24 +7,18 @@
     "build": "tsc",
     "build:umd": "rollup -c",
     "build:dev": "npm run build && npm run build:umd",
-    "build:runtime": "node ./scripts/build-runtime-assets.js",
-    "build:all": "npm run build:dev && npm run build:runtime",
     "start": "npm run build:dev && electron .",
     "test": "npm run build && node --test dist/tests/event-bus-core/*.test.js"
   },
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "electron": "^39.2.7",
-    "uuid": "^13.0.0"
+    "electron": "^39.2.7"
   },
   "devDependencies": {
-    "@rollup/plugin-commonjs": "^25.0.8",
-    "@rollup/plugin-node-resolve": "^15.2.3",
     "@rollup/plugin-typescript": "^11.1.6",
     "@types/node": "^22.8.6",
     "rollup": "^4.24.0",
-    "tslib": "^2.8.1",
     "typescript": "^5.6.3"
   }
 }

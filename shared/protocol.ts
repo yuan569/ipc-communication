@@ -1,5 +1,7 @@
-// 协议中心：窗口 identity 与事件路由白名单的唯一事实来源。
-// 新增事件时只改 EVENT_POLICY；domain / source / target 校验都从这里读。
+/**
+ * 协议中心（主进程与渲染端共用）：唯一事实来源
+ * 新增事件时同步维护：EVENT_POLICY / EventMap / RequestMap / ResponseMap
+ */
 
 export const WINDOW_IDENTITIES = [
   'workbench',
@@ -7,29 +9,18 @@ export const WINDOW_IDENTITIES = [
   'partner:auto',
 ] as const;
 
-export type WindowIdentity = typeof WINDOW_IDENTITIES[number];
+export type WindowIdentity = (typeof WINDOW_IDENTITIES)[number];
 
-export const DOMAINS = [
-  'cti',
-  'crm',
-  'ticket',
-  'risk',
-] as const;
+export const DOMAINS = ['cti', 'crm', 'ticket', 'risk'] as const;
 
-export type Domain = typeof DOMAINS[number];
+export type Domain = (typeof DOMAINS)[number];
 
-export const TARGETS = [
-  ...WINDOW_IDENTITIES,
-  '*',
-  'main',
-] as const;
+export const TARGETS = [...WINDOW_IDENTITIES, '*', 'main'] as const;
 
-export type Target = typeof TARGETS[number];
+export type Target = (typeof TARGETS)[number];
 
 type SourceIdentity = WindowIdentity | 'main';
 
-// 事件级白名单：type → domain / 允许的 source / 允许的 target。
-// 请求/响应统一为同 type + replyTo，不单独列响应事件类型。
 export const EVENT_POLICY = {
   OUTBOUND_DISPATCH: {
     domain: 'cti',
@@ -66,3 +57,64 @@ export const EVENT_POLICY = {
 >;
 
 export type EventType = keyof typeof EVENT_POLICY;
+
+export type EventMap = {
+  OUTBOUND_DISPATCH: { tel: string };
+  LOCK_CUSTOMER: { customerId: string };
+  TICKET_ACCEPT: { ticketId: string };
+  TICKET_DONE: { ticketId: string; by: string; ts?: number };
+  RISK_CHECK: { customerId: string; amount: number };
+};
+
+export type RequestMap = Pick<
+  EventMap,
+  'OUTBOUND_DISPATCH' | 'LOCK_CUSTOMER' | 'TICKET_ACCEPT' | 'RISK_CHECK'
+>;
+
+export type ResponseMap = {
+  OUTBOUND_DISPATCH: { accepted: boolean; tel: string; at?: number };
+  LOCK_CUSTOMER: { locked: boolean; customerId: string; ts?: number };
+  TICKET_ACCEPT: { accepted: boolean; ticketId: string; at?: number };
+  RISK_CHECK: { passed: boolean; score: number; amount: number; customerId?: string };
+};
+
+export interface BusEvent<T = any> {
+  id: string;
+  type: string;
+  domain: Domain;
+  source: string;
+  target?: Target;
+  payload: T;
+  ts: number;
+  /** 响应消息指向原请求 id；请求/响应同 type + replyTo，无独立响应事件类型 */
+  replyTo?: string;
+}
+
+export type BusErrorCode =
+  | 'timeout'
+  | 'over_capacity'
+  | 'duplicate_request'
+  | 'invalid_event'
+  | 'invalid_domain_type'
+  | 'unauthorized_source'
+  | 'unauthorized_reply'
+  | 'reply_type_mismatch'
+  | 'orphan_reply'
+  | 'invalid_target'
+  | 'unknown_sender'
+  | 'internal_error';
+
+export interface BusResponse<T = any> {
+  ok: boolean;
+  data?: T;
+  error?: BusErrorCode;
+}
+
+export interface BusAck {
+  id: string;
+  error?: BusErrorCode;
+}
+
+export type RequestOptions = {
+  timeout?: number; // ms
+};

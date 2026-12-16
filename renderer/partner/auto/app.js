@@ -9,7 +9,6 @@
   if(!bus){ log('BusClient UMD not available. Ensure ../../../dist-umd/event-bus-client.js is loaded.'); return; }
 
   const btnClear = $('btn-clear'); if(btnClear) btnClear.onclick = ()=>{ const l=$('log'); if(l) l.textContent=''; };
-  function uuid(){ return (Date.now().toString(16)+Math.random().toString(16).slice(2)); }
 
   // 监听接单请求：TICKET_ACCEPT（request/response）
   bus.on('TICKET_ACCEPT', (e)=>{
@@ -22,7 +21,7 @@
     // 若接单，模拟处理完成后主动通知 Workbench：TICKET_DONE（emit）
     if (accepted) {
       setTimeout(()=>{
-        const evt = { id: uuid(), type: 'TICKET_DONE', domain: 'ticket', target: 'workbench', payload: { ticketId, by: 'partner:auto', ts: Date.now() } };
+        const evt = { type: 'TICKET_DONE', domain: 'ticket', target: 'workbench', payload: { ticketId, by: 'partner:auto', ts: Date.now() } };
         log('[Partner:auto] 处理完成 → emit TICKET_DONE → workbench', evt.payload);
         bus.emit(evt);
       }, 800);

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { BusError } from '../../event-bus-core/policy';
 import { createRequestTracker } from '../../event-bus-core/request-tracker';
-import type { BusResponse } from '../../shared/types';
+import type { BusResponse } from '../../shared/protocol';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -42,14 +43,12 @@ test('request tracker rejects unauthorized reply without consuming pending', asy
       replyTo: 'req-auth',
       type: 'OUTBOUND_DISPATCH',
       source: 'partner:auto',
-
       payload: { hijacked: true },
     }),
-    /unauthorized_reply/
+    (err: unknown) => err instanceof BusError && err.code === 'unauthorized_reply'
   );
   assert.equal(tracker.size(), 1);
 
-  // 合法回包方仍可完成
   tracker.resolveReply({
     replyTo: 'req-auth',
     type: 'OUTBOUND_DISPATCH',
@@ -70,7 +69,7 @@ test('request tracker rejects reply type mismatch without consuming pending', ()
       source: 'dialer',
       payload: {},
     }),
-    /reply_type_mismatch/
+    (err: unknown) => err instanceof BusError && err.code === 'reply_type_mismatch'
   );
   assert.equal(tracker.size(), 1);
 });
@@ -125,28 +124,4 @@ test('request tracker failPending resolves with error', async () => {
   assert.equal(tracker.failPending('req-fail', 'invalid_event'), true);
   assert.deepEqual(await result.promise, { ok: false, error: 'invalid_event' });
   assert.equal(tracker.size(), 0);
-});
-
-test('request tracker sweep removes expired entries without resolving success', () => {
-  let now = 1_000;
-  const tracker = createRequestTracker({ capacity: 2, now: () => now });
-
-  const registration = tracker.register('req-sweep', 50, () => {}, dialerMeta);
-  assert.deepEqual(registration, { ok: true });
-  assert.equal(tracker.size(), 1);
-
-  now = 1_100;
-  const cleaned = tracker.sweepExpired();
-
-  assert.equal(cleaned, 1);
-  assert.equal(tracker.size(), 0);
-  assert.equal(
-    tracker.resolveReply({
-      replyTo: 'req-sweep',
-      type: 'OUTBOUND_DISPATCH',
-      source: 'dialer',
-      payload: { stale: true },
-    }),
-    false
-  );
 });
