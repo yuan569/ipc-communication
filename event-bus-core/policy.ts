@@ -32,7 +32,7 @@ export function toBusErrorCode(err: unknown): BusErrorCode {
 export function assertSenderIdentity(
   senderIdentityByWebContentsId: Map<number, WindowIdentity>,
   senderId: number,
-  event: Pick<BusEvent<any>, 'source'>
+  event: Pick<BusEvent<unknown>, 'source'>
 ) {
   const actualSource = senderIdentityByWebContentsId.get(senderId);
   if (!actualSource) {

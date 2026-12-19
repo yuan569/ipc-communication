@@ -1,10 +1,7 @@
 import { randomUUID } from 'crypto';
-import type { BusEvent, EventMap } from '../shared/protocol';
+import type { EventBus } from '../event-bus-core';
 
-type MainBus = {
-  on: <K extends keyof EventMap & string>(type: K, handler: (event: BusEvent<EventMap[K]>) => void) => () => void;
-  emit: (event: BusEvent<any>) => void;
-};
+type MainBus = Pick<EventBus, 'on' | 'emit'>;
 
 /**
  * 注册主进程侧业务处理器（target 为 'main' 的事件）
