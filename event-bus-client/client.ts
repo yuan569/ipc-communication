@@ -49,7 +49,6 @@ export function createBusClient<
   Req extends Record<string, unknown> = RequestMap,
   Res extends Record<string, unknown> = ResponseMap
 >(identity: string) {
-  type Handler<K extends keyof EM & string> = (event: BusEvent<EM[K], K>) => void;
   const registry = new Map<string, Set<(e: BusEvent<unknown>) => void>>();
 
   let unsubscribeBridge: (() => void) | null = null;
@@ -104,7 +103,7 @@ export function createBusClient<
   }
 
   /** 按事件类型订阅主进程推送的消息，返回取消订阅函数（全部取消后自动解绑底层监听） */
-  function on<K extends keyof EM & string>(type: K, handler: Handler<K>) {
+  function on<K extends keyof EM & string>(type: K, handler: (event: BusEvent<EM[K], K>) => void) {
     ensureSubscribed();
     const wrapped = (event: BusEvent<unknown>) => handler(event as BusEvent<EM[K], K>);
     const set = registry.get(type) ?? new Set<(e: BusEvent<unknown>) => void>();
